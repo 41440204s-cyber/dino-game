@@ -1,0 +1,103 @@
+/* dino.c — 恐龍物理與狀態 */
+#include "dino.h"
+#include <math.h>
+
+void dino_init(Dino* d)
+{
+    d->x = DINO_X;
+    d->y = GROUND_Y;
+    d->vy = 0;
+    d->onGround = true;
+    d->jumpsUsed = 0;
+    d->diving = false;
+    d->scale = 1.0f;
+    d->runPhase = 0;
+    d->springTimer = 0;
+    d->shield = false;
+    d->costume = COSTUME_NONE;
+    d->costumeTimer = 0;
+    d->blinkT = 2.f;
+}
+
+bool dino_jump(Dino* d)
+{
+    if (d->onGround) {
+        d->vy = (d->springTimer > 0) ? SUPER_JUMP_VY : JUMP_VY;
+        d->onGround = false;
+        d->jumpsUsed = 1;
+        d->diving = false;
+        return true;
+    }
+    /* 空中二段跳（僅彈簧鞋狀態） */
+    if (d->springTimer > 0 && d->jumpsUsed < 2) {
+        d->vy = SUPER_JUMP_VY * 0.85f;
+        d->jumpsUsed = 2;
+        d->diving = false;
+        return true;
+    }
+    return false;
+}
+
+void dino_set_dive(Dino* d, bool diving)
+{
+    if (!d->onGround && diving) {
+        d->diving = true;
+        if (d->vy < 300.f) d->vy = 600.f;  /* 俯衝加速下落 */
+    } else {
+        d->diving = false;
+    }
+}
+
+void dino_grant_spring_shoes(Dino* d) { d->springTimer = SPRING_SHOE_TIME; }
+void dino_grant_shield(Dino* d)      { d->shield = true; }
+
+void dino_grow(Dino* d)
+{
+    d->scale = clampf(d->scale + 0.5f, 1.0f, 2.0f);
+}
+
+void dino_wear_random_costume(Dino* d)
+{
+    int c;
+    do { c = randi(1, COSTUME_COUNT - 1); } while (c == d->costume && COSTUME_COUNT > 1);
+    d->costume = (Costume)c;
+    d->costumeTimer = COSTUME_TIME;   /* 旧换新：計時重置 */
+}
+
+void dino_update(Dino* d, float dt, float speed)
+{
+    /* 計時器 */
+    if (d->springTimer > 0) d->springTimer -= dt;
+    if (d->costumeTimer > 0) {
+        d->costumeTimer -= dt;
+        if (d->costumeTimer <= 0) d->costume = COSTUME_NONE;
+    }
+    d->blinkT -= dt;
+    if (d->blinkT < -0.15f) d->blinkT = randf(1.5f, 4.f);
+
+    /* 垂直物理 */
+    if (!d->onGround) {
+        d->vy += GRAVITY * dt;
+        d->y += d->vy * dt;
+        if (d->y >= GROUND_Y) {
+            d->y = GROUND_Y;
+            d->vy = 0;
+            d->onGround = true;
+            d->jumpsUsed = 0;
+            d->diving = false;
+        }
+    }
+
+    /* 奔跑動畫相位（速度越快步頻越高） */
+    d->runPhase += dt * (6.f + speed * 0.012f);
+    if (d->runPhase > 1e6f) d->runPhase = 0;
+}
+
+Rect dino_rect(const Dino* d)
+{
+    float w = DINO_BASE_W * d->scale;
+    float h = DINO_BASE_H * d->scale;
+    if (d->diving) h *= 0.62f;   /* 俯衝縮小碰撞盒（閃避翼龍） */
+    Rect r = { d->x - w * 0.5f, d->y - h, w, h };
+    return r;
+}
