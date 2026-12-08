@@ -4,6 +4,7 @@
 
 static HWND     g_hwnd = NULL;
 static InputState g_st;
+static bool     g_quit = false;
 
 static LRESULT CALLBACK WndProc(HWND h, UINT msg, WPARAM wp, LPARAM lp)
 {
@@ -25,6 +26,7 @@ static LRESULT CALLBACK WndProc(HWND h, UINT msg, WPARAM wp, LPARAM lp)
     }
     case WM_CLOSE:
     case WM_DESTROY:
+        g_quit = true;
         PostQuitMessage(0);
         return 0;
     }
@@ -68,7 +70,7 @@ void poll_window(void)
 {
     MSG m;
     while (PeekMessageW(&m, NULL, 0, 0, PM_REMOVE)) {
-        if (m.message == WM_QUIT) { PostQuitMessage(0); }
+        if (m.message == WM_QUIT) { g_quit = true; continue; }
         TranslateMessage(&m);
         DispatchMessageW(&m);
     }
@@ -78,8 +80,16 @@ void input_begin_frame(void) { poll_window(); }
 
 void input_end_frame(void)
 {
+    /* pressed 的清除由主迴圈在消費後呼叫 input_clear_pressed 完成，
+     * 避免高更新率螢幕上「本幀無固定步」時遺失按鍵 */
+}
+
+void input_clear_pressed(void)
+{
     memset(g_st.pressed, 0, sizeof(g_st.pressed));
 }
+
+bool input_quit_requested(void) { return g_quit; }
 
 bool key_down(int vk)    { return vk < KEY_COUNT && g_st.down[vk]; }
 bool key_pressed(int vk) { return vk < KEY_COUNT && g_st.pressed[vk]; }

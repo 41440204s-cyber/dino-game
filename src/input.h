@@ -16,10 +16,14 @@ HWND input_init(const char* title, int w, int h);
 void input_shutdown(void);
 HWND input_hwnd(void);
 
-/* 在主迴圈每幀開頭呼叫：取得快照後清除 pressed */
+/* 在主迴圈每幀開頭呼叫：處理剩餘訊息（PumpMessage） */
 void input_begin_frame(void);
-/* 在主迴圈結尾呼叫：把 currently-down 狀態搬入 next（按鍵重複由 WM_KEYDOWN 處理） */
+/* 在主迴圈結尾呼叫 */
 void input_end_frame(void);
+/* 消耗完本幀的 key_pressed 後呼叫（固定時步：僅首個 step 讀按鍵） */
+void input_clear_pressed(void);
+/* 視窗關閉/WM_QUIT 後為 true，主迴圈應結束 */
+bool input_quit_requested(void);
 
 bool key_down(int vk);       /* 按住中 */
 bool key_pressed(int vk);    /* 本幀剛按下 */
