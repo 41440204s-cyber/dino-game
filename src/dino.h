@@ -24,6 +24,7 @@ typedef struct {
     bool  onGround;
     int   jumpsUsed;   /* 目前空中已用跳數 */
     bool  diving;
+    bool  crouching;     /* 蹲下（地面矮身，縮小碰撞盒，可閃高處攻擊） */
 
     float scale;       /* 能量成長 1.0 .. 2.0 */
     float runPhase;    /* 奔跑動畫相位 */
@@ -42,6 +43,7 @@ void dino_init(Dino* d);
 /* 跳躍：地面起跳 or 彈簧鞋二段跳/超級跳。回傳是否成功起跳 */
 bool dino_jump(Dino* d);
 void dino_set_dive(Dino* d, bool diving);
+void dino_set_crouch(Dino* d, bool crouching);   /* 蹲下（僅地面有效） */
 void dino_grant_spring_shoes(Dino* d);
 void dino_grant_shield(Dino* d);
 void dino_grow(Dino* d);                       /* 能量：体型 +0.5（上限 2.0） */

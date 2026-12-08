@@ -10,6 +10,7 @@ void dino_init(Dino* d)
     d->onGround = true;
     d->jumpsUsed = 0;
     d->diving = false;
+    d->crouching = false;
     d->scale = 1.0f;
     d->runPhase = 0;
     d->springTimer = 0;
@@ -26,6 +27,7 @@ bool dino_jump(Dino* d)
         d->onGround = false;
         d->jumpsUsed = 1;
         d->diving = false;
+        d->crouching = false;
         return true;
     }
     /* 空中二段跳（僅彈簧鞋狀態） */
@@ -42,9 +44,22 @@ void dino_set_dive(Dino* d, bool diving)
 {
     if (!d->onGround && diving) {
         d->diving = true;
+        d->crouching = false;
         if (d->vy < 300.f) d->vy = 600.f;  /* 俯衝加速下落 */
     } else {
         d->diving = false;
+    }
+}
+
+/* 蹲下：僅地面有效。矮身縮小碰撞盒，可從翼龍下方鑽過 */
+void dino_set_crouch(Dino* d, bool crouching)
+{
+    crouching = crouching && d->onGround;
+    if (crouching) {
+        d->crouching = true;
+        d->diving = false;   /* 蹲下與俯衝互斥 */
+    } else {
+        d->crouching = false;
     }
 }
 
@@ -97,7 +112,11 @@ Rect dino_rect(const Dino* d)
 {
     float w = DINO_BASE_W * d->scale;
     float h = DINO_BASE_H * d->scale;
-    if (d->diving) h *= 0.62f;   /* 俯衝縮小碰撞盒（閃避翼龍） */
+    if (d->diving) h *= 0.62f;      /* 俯衝縮小碰撞盒（閃避翼龍） */
+    if (d->crouching) {
+        h *= 0.55f;                  /* 蹲下矮身 */
+        w *= 1.12f;                  /* 身體前傾、略變寬 */
+    }
     Rect r = { d->x - w * 0.5f, d->y - h, w, h };
     return r;
 }
