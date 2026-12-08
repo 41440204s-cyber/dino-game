@@ -252,7 +252,12 @@ bool game_update(Game* g, float dt)
                 push_fx(g, FXP_DUST, g_dino.x, GROUND_Y);
             }
         }
-        dino_set_dive(&g_dino, key_down(VK_DOWN) || key_down('S'));
+        /* 地面↓蹲下矮身；空中↓俯衝 */
+        bool downHeld = key_down(VK_DOWN) || key_down('S');
+        if (g_dino.onGround)
+            dino_set_crouch(&g_dino, downHeld);
+        else
+            dino_set_dive(&g_dino, downHeld);
 
         dino_update(&g_dino, dt, g->speed);
 
@@ -266,8 +271,9 @@ bool game_update(Game* g, float dt)
         eggs_update(&g_eggs, dt, g->speed);
         particles_update(&g_parts, dt);
 
-        /* 奔跑尘士 */
-        if (g_dino.onGround && randf(0, 1) < dt * 8.f)
+        /* 奔跑尘士（蹲下时脚步贴地、扬尘更密） */
+        float dustRate = g_dino.crouching ? 20.f : 8.f;
+        if (g_dino.onGround && randf(0, 1) < dt * dustRate)
             push_fx(g, FXP_DUST, g_dino.x - 12, GROUND_Y);
 
         /* --- 碰撞检测 --- */
@@ -428,7 +434,7 @@ void game_draw(Game* g)
                       color_rgba(90, 80, 70, (uint8_t)(255 * a)),
                       color_rgba(255, 255, 255, 100), 22, 1);
         r_text_shadow(SCREEN_W * 0.5f, 300,
-                      "SPACE/UP: JUMP   DOWN: DIVE   P: PAUSE   M: MUTE",
+                      "SPACE/UP: JUMP   DOWN: CROUCH/DIVE   P: PAUSE   M: MUTE",
                       color_rgba(110, 100, 90, 200),
                       color_rgba(255, 255, 255, 80), 15, 1);
         if (g->highScore > 0) {

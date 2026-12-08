@@ -115,97 +115,163 @@ void particles_draw(const Particles* p)
 }
 
 /* =========================================================
- *  恐龍（程序化向量：貝塞爾身体、奔跑腿部、服飾）
+ *  恐龍（程序化向量：貝塞爾身体、奔跑腿部、蹲下/俯衝姿态、服飾）
  * ========================================================= */
 static Color mixt(Color base, Color tint) { return tint.a ? color_lerp(base, tint, 0.35f) : base; }
+
+/* 背脊小三角刺（沿身體上緣排列） */
+static void draw_back_spikes(float cx, float cy, float rx, float ry,
+                             float s, Color col)
+{
+    static const float DX[3] = { -0.62f, -0.15f, 0.32f };  /* 沿椭圆上缘的相对位置 */
+    static const float HS[3] = { 0.85f, 1.0f, 0.75f };     /* 刺高比例 */
+    for (int i = 0; i < 3; i++) {
+        float dx = DX[i] * rx;
+        float byy = cy - ry * sqrtf(1.f - DX[i] * DX[i] * 0.8f);
+        float hgt = (6.5f + 2.f * HS[i]) * s;
+        float pts[6] = {
+            cx + dx - 3.6f * s, byy + 1.5f * s,
+            cx + dx + 3.6f * s, byy + 1.5f * s,
+            cx + dx - 1.2f * s, byy - hgt
+        };
+        r_poly(pts, 3, col);
+    }
+}
 
 void draw_dino(const Dino* d, float t, Color tint)
 {
     float s = d->scale;
     float x = d->x, y = d->y;
+    float cf = d->crouching ? 1.f : 0.f;   /* 蹲下姿态插值因子 */
 
-    /* 阴影 */
+    /* 阴影（蹲下更宽） */
     float airH = GROUND_Y - y;
     float shScale = clampf(1.f - airH / 500.f, 0.35f, 1.f);
-    r_ellipse(x, GROUND_Y + 6, 30 * s * shScale, 6 * shScale,
+    r_ellipse(x, GROUND_Y + 6, 30 * s * shScale * (1.f + 0.3f * cf), 6 * shScale,
               color_rgba(40, 30, 20, (uint8_t)(90 * shScale)));
 
     Color body  = mixt(color_rgb(86, 170, 88), tint);
     Color dark  = mixt(color_rgb(52, 128, 66), tint);
     Color belly = mixt(color_rgb(198, 232, 168), tint);
+    Color spike = mixt(color_rgb(38, 100, 54), tint);
 
-    float bob = d->onGround ? sinf(d->runPhase * 2.f) * 1.5f : 0.f;
+    float bob = d->onGround ? sinf(d->runPhase * 2.f) * 1.5f * (1.f - 0.6f * cf) : 0.f;
     float by = y - bob;   /* 身体基准 y（脚底） */
 
-    /* --- 尾巴（三段渐细 capsule） --- */
-    float wag = sinf(d->runPhase) * 4.f;
-    r_capsule(x - 8 * s,  by - 30 * s, x - 26 * s, by - 24 * s + wag * 0.4f, 15 * s, body);
-    r_capsule(x - 26 * s, by - 24 * s + wag * 0.4f, x - 40 * s, by - 16 * s + wag, 9 * s, dark);
+    /* 姿态参数：蹲下时整体压低、前倾 */
+    float bodyCY = by - (30.f - 13.f * cf) * s;   /* 身体中心 */
+    float bodyRX = (19.f + 3.5f * cf) * s;
+    float bodyRY = (17.f - 5.f * cf) * s;
 
-    /* --- 腿（奔跑循环 / 空中收腿） --- */
-    float legA, legB;
+    /* --- 尾巴（三段渐细 capsule，蹲下更水平贴地） --- */
+    float wag = sinf(d->runPhase) * 4.f * (1.f - 0.4f * cf);
+    float t1x = x - 8 * s,  t1y = bodyCY + 2 * s;
+    float t2x = x - (26.f + 6.f * cf) * s, t2y = t1y + (6.f - 2.f * cf) * s + wag * 0.4f;
+    float t3x = x - (40.f + 10.f * cf) * s, t3y = t2y + (8.f - 4.f * cf) * s + wag;
+    r_capsule(t1x, t1y, t2x, t2y, 15 * s, body);
+    r_capsule(t2x, t2y, t3x, t3y, 9 * s, dark);
+    /* 尾尖浅色环 */
+    r_capsule(t3x, t3y, t3x - 5 * s, t3y + 2 * s, 5 * s, belly);
+
+    /* --- 腿（奔跑循环 / 蹲下矮步 / 空中收腿） --- */
+    float legA, legB, hipY, legW;
     if (d->onGround) {
-        legA = sinf(d->runPhase) * 10.f;
-        legB = sinf(d->runPhase + 3.14159f) * 10.f;
+        float amp = 10.f * (1.f - 0.45f * cf);   /* 蹲下步幅变小 */
+        legA = sinf(d->runPhase) * amp;
+        legB = sinf(d->runPhase + 3.14159f) * amp;
+        hipY = by - (22.f - 12.f * cf) * s;
+        legW = (8.f + 1.5f * cf) * s;
     } else if (d->diving) {
         legA = 8.f; legB = 12.f;
+        hipY = by - 22 * s; legW = 8 * s;
     } else {
         legA = -6.f; legB = -10.f;   /* 跳跃收腿 */
+        hipY = by - 22 * s; legW = 8 * s;
     }
     Color legCol = (d->springTimer > 0)
                  ? mixt(color_rgb(255, 140, 40), tint)   /* 弹簧鞋橙色 */
                  : dark;
-    /* 后腿 */
-    r_capsule(x - 6 * s, by - 22 * s, x - 6 * s + legB * 0.6f * s, by - 2 * s, 8 * s, legCol);
-    r_ellipse(x - 6 * s + legB * 0.6f * s + 3 * s, by - 1 * s, 7 * s, 3.5f * s, legCol);
-    /* 前腿 */
-    r_capsule(x + 6 * s, by - 22 * s, x + 6 * s + legA * 0.6f * s, by - 2 * s, 8 * s, legCol);
-    r_ellipse(x + 6 * s + legA * 0.6f * s + 3 * s, by - 1 * s, 7 * s, 3.5f * s, legCol);
+    float footSpread = (1.f + 0.5f * cf) * s;
+    /* 后腿（蹲下时后撤） */
+    float bfx = x - 6 * s * footSpread + legB * 0.6f * s;
+    r_capsule(x - 6 * s * footSpread, hipY, bfx, by - 2 * s, legW, legCol);
+    r_ellipse(bfx + 3 * s, by - 1 * s, 7 * s, 3.5f * s, legCol);
+    /* 前腿（蹲下时前探） */
+    float ffx = x + 6 * s * footSpread + legA * 0.6f * s;
+    r_capsule(x + 6 * s * footSpread, hipY, ffx, by - 2 * s, legW, legCol);
+    r_ellipse(ffx + 3 * s, by - 1 * s, 7 * s, 3.5f * s, legCol);
+    /* 脚趾白爪 */
+    Color claw = color_rgb(240, 244, 230);
+    r_circle(bfx + 8.5f * s, by - 1.5f * s, 1.3f * s, claw);
+    r_circle(ffx + 8.5f * s, by - 1.5f * s, 1.3f * s, claw);
     /* 弹簧鞋 coil */
     if (d->springTimer > 0) {
         for (int i = 0; i < 3; i++) {
-            float cy = by - 4 * s - i * 3.2f * s;
-            r_capsule(x - 10 * s, cy, x + 12 * s, cy, 1.6f * s,
+            float cy2 = by - 4 * s - i * 3.2f * s;
+            r_capsule(x - 10 * s, cy2, x + 12 * s, cy2, 1.6f * s,
                       color_rgb(255, 220, 120));
         }
     }
 
     /* --- 身体 --- */
-    r_ellipse(x, by - 30 * s, 19 * s, 17 * s, body);
-    r_ellipse(x + 3 * s, by - 26 * s, 11 * s, 10 * s, belly);
+    r_ellipse(x, bodyCY, bodyRX, bodyRY, body);
+    r_ellipse(x + 3 * s, bodyCY + 4 * s, 11 * s, (10.f - 2.5f * cf) * s, belly);
+    /* 背脊刺 */
+    draw_back_spikes(x - 1 * s, bodyCY, bodyRX, bodyRY, s, spike);
 
-    /* --- 脖子与头 --- */
-    float headY = by - 46 * s + (d->diving ? 6 * s : 0.f);
-    float headX = x + 13 * s;
-    r_capsule(x + 6 * s, by - 36 * s, headX - 2 * s, headY + 4 * s, 12 * s, body);
+    /* --- 脖子与头（蹲下时头前倾压低） --- */
+    float headY = bodyCY - (16.f - 7.f * cf) * s + (d->diving ? 6 * s : 0.f);
+    float headX = x + (13.f + 8.f * cf) * s;
+    r_capsule(x + 6 * s, bodyCY - 6 * s, headX - 2 * s, headY + 4 * s,
+              (12.f - 1.5f * cf) * s, body);
     /* 头部 */
     r_ellipse(headX, headY, 12 * s, 9 * s, body);
     /* 口鼻部 */
     r_round_rect(headX + 2 * s, headY - 3 * s, 14 * s, 8 * s, 3 * s, body);
     /* 嘴线 */
-    r_capsule(headX + 4 * s, headY + 2.5f * s, headX + 15 * s, headY + 2.5f * s, 1.2f * s, dark);
+    r_capsule(headX + 4 * s, headY + 2.5f * s, headX + 15 * s, headY + 2.5f * s,
+              1.2f * s, dark);
+    /* 小牙（两颗，口鼻下缘） */
+    Color tooth = color_rgb(245, 248, 235);
+    float tpts[6];
+    tpts[0] = headX + 6 * s;  tpts[1] = headY + 2.5f * s;
+    tpts[2] = headX + 8.4f * s; tpts[3] = headY + 2.5f * s;
+    tpts[4] = headX + 7.2f * s; tpts[5] = headY + 5.2f * s;
+    r_poly(tpts, 3, tooth);
+    tpts[0] = headX + 10.4f * s; tpts[1] = headY + 2.5f * s;
+    tpts[2] = headX + 12.8f * s; tpts[3] = headY + 2.5f * s;
+    tpts[4] = headX + 11.6f * s; tpts[5] = headY + 5.0f * s;
+    r_poly(tpts, 3, tooth);
     /* 鼻孔 */
     r_circle(headX + 12 * s, headY - 1 * s, 1.1f * s, dark);
+    /* 脸颊红晕 */
+    r_circle(headX - 3 * s, headY + 2 * s, 2.4f * s, color_rgba(255, 140, 130, 80));
 
-    /* --- 眼睛（含眨眼） --- */
+    /* --- 眼睛（含眨眼；蹲下时眼神更专注：眉毛下压） --- */
     bool blink = d->blinkT < 0.f;
     if (d->costume == COSTUME_SUNGLASSES) {
         /* 墨鏡：横跨眼部的黑条 */
         r_round_rect(headX - 4 * s, headY - 5 * s, 14 * s, 6 * s, 2 * s,
                      color_rgb(20, 20, 26));
-        r_capsule(headX - 4 * s, headY - 3 * s, headX - 11 * s, headY - 4 * s, 1.6f * s,
-                  color_rgb(20, 20, 26));
+        r_capsule(headX - 4 * s, headY - 3 * s, headX - 11 * s, headY - 4 * s,
+                  1.6f * s, color_rgb(20, 20, 26));
     } else if (blink) {
         r_capsule(headX + 1 * s, headY - 2.5f * s, headX + 6 * s, headY - 2.5f * s,
                   1.4f * s, dark);
     } else {
         r_circle(headX + 3.5f * s, headY - 2.5f * s, 3 * s, color_rgb(255, 255, 255));
         r_circle(headX + 4.5f * s, headY - 2.5f * s, 1.6f * s, color_rgb(20, 30, 20));
+        /* 眉毛（蹲下时压低显锐利） */
+        float browDrop = 1.2f * cf;
+        r_capsule(headX + 0.5f * s, headY - 6.5f * s + browDrop * s,
+                  headX + 6.5f * s, headY - 5.8f * s + browDrop * s,
+                  1.4f * s, dark);
     }
 
     /* --- 小手 --- */
     float armSw = d->onGround ? sinf(d->runPhase + 1.f) * 3.f : -4.f;
-    r_capsule(x + 4 * s, by - 30 * s, x + 12 * s, by - 24 * s + armSw * s, 4.5f * s, dark);
+    float armY = bodyCY - 1 * s;
+    r_capsule(x + 4 * s, armY, x + 12 * s, armY + 6 * s + armSw * s, 4.5f * s, dark);
 
     /* --- 服饰 --- */
     switch (d->costume) {
@@ -220,7 +286,7 @@ void draw_dino(const Dino* d, float t, Color tint)
         break;
     }
     case COSTUME_SCARF: {
-        float ny = by - 38 * s;
+        float ny = bodyCY - 8 * s;
         r_capsule(x + 2 * s, ny, x + 14 * s, ny - 2 * s, 5 * s,
                   color_rgb(220, 60, 60));
         /* 飘动巾尾 */
@@ -250,15 +316,15 @@ void draw_dino(const Dino* d, float t, Color tint)
 
     /* --- 护盾光环 --- */
     if (d->shield) {
-        float rr = 34 * s + sinf(t * 6.f) * 2.5f;
-        r_circle(x + 2 * s, by - 30 * s, rr, color_rgba(90, 210, 255, 46));
+        float rr = (34.f + 6.f * cf) * s + sinf(t * 6.f) * 2.5f;
+        r_circle(x + 2 * s, bodyCY, rr, color_rgba(90, 210, 255, 46));
         /* 环描边 */
         int seg = 26;
         for (int i = 0; i < seg; i++) {
             float a0 = (float)i / seg * 6.28318f + t * 2.f;
             float a1 = (float)(i + 1) / seg * 6.28318f + t * 2.f;
-            r_capsule(x + 2 * s + cosf(a0) * rr, by - 30 * s + sinf(a0) * rr,
-                      x + 2 * s + cosf(a1) * rr, by - 30 * s + sinf(a1) * rr,
+            r_capsule(x + 2 * s + cosf(a0) * rr, bodyCY + sinf(a0) * rr,
+                      x + 2 * s + cosf(a1) * rr, bodyCY + sinf(a1) * rr,
                       1.8f, color_rgba(140, 230, 255, 190));
         }
     }
