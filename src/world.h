@@ -4,6 +4,7 @@
 
 #include "util.h"
 #include "game.h"
+#include "render.h"   /* Color（world_ambient_tint 回傳/參數） */
 
 #define WORLD_CYCLE_S 90.f   /* 完整日夜循環秒數 */
 

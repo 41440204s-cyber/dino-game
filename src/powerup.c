@@ -1,5 +1,6 @@
 /* powerup.c — 道具生成与更新 */
 #include "powerup.h"
+#include "render.h"    /* SCREEN_W */
 #include <string.h>
 
 void powerups_init(PowerupField* f)
@@ -62,8 +63,12 @@ void powerups_update(PowerupField* f, float dt, float speed)
 
 Rect powerup_rect(const Powerup* p)
 {
+    Rect r;
     float bob = (p->type == PU_PAD) ? 0.f : sinf(p->bobPhase) * 6.f;
-    if (p->type == PU_PAD)
-        return (Rect){ p->x, p->y, 56.f, 14.f };
-    return (Rect){ p->x, p->y - 18.f + bob, 36.f, 36.f };
+    if (p->type == PU_PAD) {
+        r.x = p->x; r.y = p->y; r.w = 56.f; r.h = 14.f;
+    } else {
+        r.x = p->x; r.y = p->y - 18.f + bob; r.w = 36.f; r.h = 36.f;
+    }
+    return r;
 }
