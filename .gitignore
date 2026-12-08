@@ -1,0 +1,13 @@
+# 建置產物
+build/
+*.obj
+*.exe
+*.ilk
+*.pdb
+*.map
+
+# 編輯器 / 工具設定
+opencode.jsonc
+.vs/
+.idea/
+*.swp
