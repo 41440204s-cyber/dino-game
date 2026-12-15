@@ -15,6 +15,8 @@ void dino_init(Dino* d)
     d->runPhase = 0;
     d->springTimer = 0;
     d->shield = false;
+    d->fireTimer = 0;
+    d->fireShots = 0;
     d->costume = COSTUME_NONE;
     d->costumeTimer = 0;
     d->blinkT = 2.f;
@@ -65,6 +67,11 @@ void dino_set_crouch(Dino* d, bool crouching)
 
 void dino_grant_spring_shoes(Dino* d) { d->springTimer = SPRING_SHOE_TIME; }
 void dino_grant_shield(Dino* d)      { d->shield = true; }
+void dino_grant_fire(Dino* d)
+{
+    d->fireTimer = FIRE_DINO_TIME;   /* 重複拾取：計時重置 */
+    d->fireShots = FIRE_DINO_SHOTS;  /* 發數回滿 */
+}
 
 void dino_grow(Dino* d)
 {
@@ -83,6 +90,10 @@ void dino_update(Dino* d, float dt, float speed)
 {
     /* 計時器 */
     if (d->springTimer > 0) d->springTimer -= dt;
+    if (d->fireTimer > 0) {
+        d->fireTimer -= dt;
+        if (d->fireTimer <= 0) { d->fireTimer = 0; d->fireShots = 0; }
+    }
     if (d->costumeTimer > 0) {
         d->costumeTimer -= dt;
         if (d->costumeTimer <= 0) d->costume = COSTUME_NONE;

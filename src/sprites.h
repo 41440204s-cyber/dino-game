@@ -6,6 +6,7 @@
 #include "obstacle.h"
 #include "powerup.h"
 #include "egg.h"
+#include "fireball.h"
 #include "render.h"
 
 /* 粒子系统 */
@@ -31,6 +32,7 @@ void draw_dino(const Dino* d, float t, Color tint);
 void draw_obstacle(const Obstacle* o, Color tint);
 void draw_powerup(const Powerup* p, float t);
 void draw_egg(const Egg* e);
+void draw_fireball(const Fireball* b);
 
 /* 标题/结算画面装饰 */
 void draw_title_dino(float t);

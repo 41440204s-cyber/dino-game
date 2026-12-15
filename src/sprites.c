@@ -26,6 +26,8 @@ void particles_burst(Particles* p, FxEvent ev, float x, float y)
     case FXP_SPARK: n = 12; break;
     case FXP_FEVER: n = 18; break;
     case FXP_SMASH: n = 16; break;
+    case FXP_FIRE_BALL: n = 8; break;
+    case FXP_FIRE_EXPLODE: n = 20; break;
     default: n = 6; break;
     }
     for (int i = 0; i < n; i++) {
@@ -83,6 +85,19 @@ void particles_burst(Particles* p, FxEvent ev, float x, float y)
             pt->x = x; pt->y = y + randf(-20, 10);
             pt->vx = randf(-240, 60); pt->vy = randf(-280, -60);
             pt->col = color_rgba(90, 190, 90, 255);
+            pt->size = randf(3.f, 8.f);
+            break;
+        case FXP_FIRE_BALL:
+            pt->x = x; pt->y = y;
+            pt->vx = randf(60, 240); pt->vy = randf(-70, 70);
+            pt->col = color_rgba(255, (uint8_t)(140 + randi(0, 80)), 40, 240);
+            pt->gravity = false;
+            pt->size = randf(2.f, 5.f);
+            break;
+        case FXP_FIRE_EXPLODE:
+            pt->x = x + randf(-8, 8); pt->y = y + randf(-8, 8);
+            pt->vx = randf(-280, 280); pt->vy = randf(-280, 120);
+            pt->col = color_rgba(255, (uint8_t)(110 + randi(0, 110)), 30, 255);
             pt->size = randf(3.f, 8.f);
             break;
         default: break;
@@ -154,6 +169,13 @@ void draw_dino(const Dino* d, float t, Color tint)
     Color dark  = mixt(color_rgb(52, 128, 66), tint);
     Color belly = mixt(color_rgb(198, 232, 168), tint);
     Color spike = mixt(color_rgb(38, 100, 54), tint);
+    /* 噴火龍型態：紅橘配色 */
+    if (d->fireTimer > 0) {
+        body  = mixt(color_rgb(226, 88, 44), tint);
+        dark  = mixt(color_rgb(178, 52, 30), tint);
+        belly = mixt(color_rgb(255, 190, 110), tint);
+        spike = mixt(color_rgb(255, 150, 40), tint);
+    }
 
     float bob = d->onGround ? sinf(d->runPhase * 2.f) * 1.5f * (1.f - 0.6f * cf) : 0.f;
     float by = y - bob;   /* 身体基准 y（脚底） */
@@ -314,6 +336,24 @@ void draw_dino(const Dino* d, float t, Color tint)
     default: break;
     }
 
+    /* --- 噴火龍火炎冠與嘴部暖光 --- */
+    if (d->fireTimer > 0) {
+        for (int i = 0; i < 3; i++) {
+            float fx = headX - 6 * s + i * 6 * s;
+            float fh = (8.f + 3.f * sinf(t * 10.f + i * 2.1f)) * s;
+            float fpts[6] = {
+                fx - 3 * s, headY - 8 * s,
+                fx + 3 * s, headY - 8 * s,
+                fx, headY - 8 * s - fh
+            };
+            r_poly(fpts, 3, i == 1 ? color_rgb(255, 220, 80)
+                                   : color_rgb(255, 120, 30));
+        }
+        r_circle(headX + 14 * s, headY + 2 * s,
+                 4 * s + sinf(t * 12.f) * 1.5f,
+                 color_rgba(255, 150, 40, 120));
+    }
+
     /* --- 护盾光环 --- */
     if (d->shield) {
         float rr = (34.f + 6.f * cf) * s + sinf(t * 6.f) * 2.5f;
@@ -406,7 +446,7 @@ void draw_obstacle(const Obstacle* o, Color tint)
 }
 
 /* =========================================================
- *  道具（彈簧鞋 / 護盾 / 彈簧墊）
+ *  道具（彈簧鞋 / 護盾 / 彈簧墊 / 噴火龍）
  * ========================================================= */
 void draw_powerup(const Powerup* p, float t)
 {
@@ -447,6 +487,30 @@ void draw_powerup(const Powerup* p, float t)
         r_poly(pts, 8, color_rgba(70, 180, 250, 230));
         float inner[8] = { cx, cy - 11, cx + 8, cy - 6.5f, cx, cy + 11, cx - 8, cy - 6.5f };
         r_poly(inner, 4, color_rgba(190, 240, 255, 230));
+        break;
+    }
+    case PU_FIRE_DINO: {
+        /* 光晕＋火焰恐龍頭圖示 */
+        r_circle(cx, cy, 24 + sinf(t * 5.f) * 2, color_rgba(255, 110, 40, 60));
+        /* 頭部（紅橘） */
+        r_ellipse_grad(cx, cy + 2, 13, 10,
+                       color_rgb(226, 88, 44), color_rgb(178, 52, 30));
+        /* 吻部 */
+        r_round_rect(cx + 6, cy - 1, 12, 8, 3, color_rgb(226, 88, 44));
+        /* 眼 */
+        r_circle(cx + 5, cy - 2, 2.6f, color_rgb(255, 255, 255));
+        r_circle(cx + 6, cy - 2, 1.2f, color_rgb(30, 20, 20));
+        /* 火炎冠（三簇，隨時間抖動） */
+        for (int i = 0; i < 3; i++) {
+            float fx = cx - 7 + i * 6;
+            float fh = (7 + 2.5f * sinf(t * 9.f + i * 2.1f));
+            float fpts[6] = { fx - 2.5f, cy - 8, fx + 2.5f, cy - 8, fx, cy - 8 - fh };
+            r_poly(fpts, 3, i == 1 ? color_rgb(255, 220, 80)
+                                   : color_rgb(255, 120, 30));
+        }
+        /* 嘴部暖光 */
+        r_circle(cx + 15, cy + 3, 3 + sinf(t * 11.f),
+                 color_rgba(255, 170, 50, 160));
         break;
     }
     case PU_PAD:
@@ -494,6 +558,26 @@ void draw_egg(const Egg* e)
     /* 高光 */
     r_ellipse(cx - 5 + ox, cy - 10, 4, 6, color_rgba(255, 255, 255, 120));
     (void)wob;
+}
+
+/* =========================================================
+ *  火球（噴火龍投射物）
+ * ========================================================= */
+void draw_fireball(const Fireball* b)
+{
+    float fl = sinf(b->phase) * 1.5f;          /* 火焰抖動 */
+    /* 尾焰（向左拖尾，三段漸小） */
+    for (int i = 0; i < 3; i++) {
+        float tx = b->x - 8.f - i * 7.f;
+        float tr = 6.f - i * 1.6f + fl;
+        if (tr < 1.f) tr = 1.f;
+        r_circle(tx, b->y + sinf(b->phase * 1.3f + i) * 1.5f, tr,
+                 color_rgba(255, (uint8_t)(150 - i * 40), 40, (uint8_t)(170 - i * 50)));
+    }
+    /* 外焰＋內核＋高光 */
+    r_circle(b->x, b->y, 9 + fl, color_rgba(255, 120, 30, 220));
+    r_circle(b->x, b->y, 5.5f, color_rgb(255, 200, 70));
+    r_circle(b->x + 1.5f, b->y - 1.5f, 2.2f, color_rgba(255, 255, 220, 230));
 }
 
 /* =========================================================

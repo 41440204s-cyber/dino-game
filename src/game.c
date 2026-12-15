@@ -5,6 +5,7 @@
 #include "world.h"
 #include "powerup.h"
 #include "egg.h"
+#include "fireball.h"
 #include "render.h"
 #include "sprites.h"
 #include "audio.h"
@@ -17,6 +18,7 @@ static ObstacleField g_obs;
 static World         g_world;
 static PowerupField  g_pu;
 static EggField      g_eggs;
+static FireballField g_fb;
 static Particles     g_parts;
 
 /* ---- 事件入隊 ---- */
@@ -52,6 +54,7 @@ void game_init(Game* g)
     world_init(&g_world);
     powerups_init(&g_pu);
     eggs_init(&g_eggs);
+    fireballs_init(&g_fb);
     particles_init(&g_parts);
     game_load_highscore(g);
 }
@@ -76,6 +79,7 @@ void game_reset(Game* g)
     obstacles_init(&g_obs);
     powerups_init(&g_pu);
     eggs_init(&g_eggs);
+    fireballs_init(&g_fb);
     particles_init(&g_parts);
 }
 
@@ -169,6 +173,18 @@ static void on_egg_break(Game* g, Egg* e)
     g->score += 50.f;
 }
 
+/* ---- 嘴部位置（火球生成點，與 draw_dino 頭部幾何一致） ---- */
+static void dino_mouth(const Dino* d, float* mx, float* my)
+{
+    float s = d->scale;
+    float cf = d->crouching ? 1.f : 0.f;
+    float bodyCY = d->y - (30.f - 13.f * cf) * s;
+    float headY = bodyCY - (16.f - 7.f * cf) * s + (d->diving ? 6.f * s : 0.f);
+    float headX = d->x + (13.f + 8.f * cf) * s;
+    *mx = headX + 15.f * s;
+    *my = headY + 2.5f * s;
+}
+
 /* ---- 主更新 ---- */
 bool game_update(Game* g, float dt)
 {
@@ -259,6 +275,16 @@ bool game_update(Game* g, float dt)
         else
             dino_set_dive(&g_dino, downHeld);
 
+        /* 噴火龍：X 鍵水平射出火球（發數有限） */
+        if (key_pressed('X') && g_dino.fireShots > 0) {
+            g_dino.fireShots--;
+            float mx, my;
+            dino_mouth(&g_dino, &mx, &my);
+            fireballs_spawn(&g_fb, mx, my);
+            push_sfx(g, SFX_FIRE_SHOT);
+            push_fx(g, FXP_FIRE_BALL, mx, my);
+        }
+
         dino_update(&g_dino, dt, g->speed);
 
         /* 世界与各系统推进 */
@@ -269,6 +295,7 @@ bool game_update(Game* g, float dt)
         powerups_update(&g_pu, dt, g->speed);
         eggs_maybe_spawn(&g_eggs, dt, g->speed, g->meters);
         eggs_update(&g_eggs, dt, g->speed);
+        fireballs_update(&g_fb, dt, g->speed);
         particles_update(&g_parts, dt);
 
         /* 奔跑尘士（蹲下时脚步贴地、扬尘更密） */
@@ -297,6 +324,27 @@ bool game_update(Game* g, float dt)
             }
         }
 
+        /* 火球 × 障礙物：炸毀（含翼龍）＋50 分 */
+        for (int i = 0; i < MAX_FIREBALLS; i++) {
+            Fireball* b = &g_fb.list[i];
+            if (!b->active) continue;
+            Rect br = fireball_rect(b);
+            for (int j = 0; j < MAX_OBSTACLES; j++) {
+                Obstacle* o = &g_obs.list[j];
+                if (!o->active || o->smashed) continue;
+                if (!rect_overlap(br, obstacle_rect(o))) continue;
+                o->smashed = true;
+                o->smashT = 0;
+                b->active = false;
+                g->score += SCORE_FIRE_KILL;
+                push_sfx(g, SFX_FIRE_EXPLODE);
+                push_fx(g, FXP_FIRE_EXPLODE,
+                        o->x + o->w * 0.5f, o->y - o->h * 0.5f);
+                g->shakeT = 0.1f; g->shakeMag = 3.f;
+                break;
+            }
+        }
+
         for (int i = 0; i < MAX_POWERUPS; i++) {
             Powerup* p = &g_pu.list[i];
             if (!p->active || p->used) continue;
@@ -321,6 +369,12 @@ bool game_update(Game* g, float dt)
                 g_dino.jumpsUsed = 1;
                 push_sfx(g, SFX_SPRING_PAD);
                 push_fx(g, FXP_DUST, p->x + 28, GROUND_Y);
+                break;
+            case PU_FIRE_DINO:
+                /* 噴火龍：發數回滿、計時重置（可疊加其他道具） */
+                dino_grant_fire(&g_dino);
+                push_sfx(g, SFX_FIRE_PICKUP);
+                push_fx(g, FXP_FIRE_BALL, p->x, p->y);
                 break;
             default: break;
             }
@@ -383,6 +437,12 @@ static void draw_hud(Game* g)
     }
     if (g_dino.shield) {
         r_text(24, (float)ty, "SHIELD", color_rgb(90, 200, 255), 14, 0);
+        ty += 18;
+    }
+    if (g_dino.fireTimer > 0) {
+        sprintf(buf, "FIRE x%d  %.1fs", g_dino.fireShots, g_dino.fireTimer);
+        r_text(24, (float)ty, buf, color_rgb(255, 100, 40), 14, 0);
+        ty += 18;
     }
     if (g->fever) {
         sprintf(buf, "FEVER! x2 SCORE");
@@ -434,7 +494,7 @@ void game_draw(Game* g)
                       color_rgba(90, 80, 70, (uint8_t)(255 * a)),
                       color_rgba(255, 255, 255, 100), 22, 1);
         r_text_shadow(SCREEN_W * 0.5f, 300,
-                      "SPACE/UP: JUMP   DOWN: CROUCH/DIVE   P: PAUSE   M: MUTE",
+                      "SPACE/UP: JUMP   DOWN: CROUCH/DIVE   X: FIRE   P: PAUSE   M: MUTE",
                       color_rgba(110, 100, 90, 200),
                       color_rgba(255, 255, 255, 80), 15, 1);
         if (g->highScore > 0) {
@@ -456,6 +516,8 @@ void game_draw(Game* g)
         if (g_obs.list[i].active) draw_obstacle(&g_obs.list[i], tint);
 
     draw_dino(&g_dino, g->time, tint);
+    for (int i = 0; i < MAX_FIREBALLS; i++)
+        if (g_fb.list[i].active) draw_fireball(&g_fb.list[i]);
     particles_draw(&g_parts);
     if (g->fever) draw_fever_lines(g);
 
