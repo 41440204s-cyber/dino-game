@@ -315,7 +315,7 @@ void draw_dino(const Dino* d, float t, Color tint)
     }
 
     /* --- 护盾光环 --- */
-    if (d->shieldTimer > 0) {
+    if (d->shieldActive || d->shieldTimer > 0) {
         float rr = (34.f + 6.f * cf) * s + sinf(t * 6.f) * 2.5f;
         r_circle(x + 2 * s, bodyCY, rr, color_rgba(90, 210, 255, 46));
         /* 环描边 */

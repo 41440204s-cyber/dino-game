@@ -14,6 +14,7 @@ void dino_init(Dino* d)
     d->scale = 1.0f;
     d->runPhase = 0;
     d->springTimer = 0;
+    d->shieldActive = false;
     d->shieldTimer = 0;
     d->costume = COSTUME_NONE;
     d->costumeTimer = 0;
@@ -64,7 +65,7 @@ void dino_set_crouch(Dino* d, bool crouching)
 }
 
 void dino_grant_spring_shoes(Dino* d) { d->springTimer = SPRING_SHOE_TIME; }
-void dino_grant_shield(Dino* d)      { d->shieldTimer = SHIELD_TIME; }
+void dino_grant_shield(Dino* d)      { d->shieldActive = true; d->shieldTimer = 0; }
 
 void dino_grow(Dino* d)
 {
@@ -83,7 +84,7 @@ void dino_update(Dino* d, float dt, float speed)
 {
     /* 計時器 */
     if (d->springTimer > 0) d->springTimer -= dt;
-    if (d->shieldTimer > 0) d->shieldTimer -= dt;
+    if (d->shieldTimer > 0) d->shieldTimer -= dt;   /* 抵銷後延遲消失倒數 */
     if (d->costumeTimer > 0) {
         d->costumeTimer -= dt;
         if (d->costumeTimer <= 0) d->costume = COSTUME_NONE;

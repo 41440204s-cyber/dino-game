@@ -9,7 +9,7 @@
 
 typedef enum {
     PU_SPRING_SHOES = 0,   /* 二段跳＋超级跳 8 秒 */
-    PU_SHIELD,             /* 5 秒內抵銷所有碰撞 */
+    PU_SHIELD,             /* 抵銷一次碰撞，光環延遲 5 秒消失 */
     PU_PAD,                /* 地形弹簧垫：踩到弹飞 */
     PU_TYPE_COUNT
 } PuType;
