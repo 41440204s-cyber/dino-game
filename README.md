@@ -66,5 +66,6 @@ src/
 
 ## Git 工作流程
 
-專案採模組化 commit：`chore: scaffold` → `feat(objects)` → `feat(logic)` →
-`feat(art)` → `feat(audio)` → `docs`。
+專案採模組化 commit，各層獨立提交：`chore: scaffold` → `feat(art): renderer` →
+`feat(objects)` → `chore(objects): header fixes` → `feat(art): sprites` →
+`feat(audio)` → `feat(logic)` → `docs`。
