@@ -130,8 +130,10 @@ void game_drain_fx(Game* g)
 /* ---- 碰撞处置 ---- */
 static void on_hit(Game* g)
 {
-    if (g_dino.shield) {
-        g_dino.shield = false;
+    if (g_dino.shieldActive) {
+        /* 護盾抵銷一次碰撞：用完即失效，但光環延遲 5 秒才消失 */
+        g_dino.shieldActive = false;
+        g_dino.shieldTimer = SHIELD_TIME;
         push_sfx(g, SFX_SHIELD);
         push_fx(g, FXP_SPARK, g_dino.x, g_dino.y - 30 * g_dino.scale);
         g->shakeT = 0.15f; g->shakeMag = 5.f;
@@ -381,8 +383,11 @@ static void draw_hud(Game* g)
         r_text(24, (float)ty, buf, color_rgb(240, 100, 160), 14, 0);
         ty += 18;
     }
-    if (g_dino.shield) {
+    if (g_dino.shieldActive) {
         r_text(24, (float)ty, "SHIELD", color_rgb(90, 200, 255), 14, 0);
+    } else if (g_dino.shieldTimer > 0) {
+        sprintf(buf, "SHIELD %.1fs", g_dino.shieldTimer);
+        r_text(24, (float)ty, buf, color_rgb(90, 200, 255), 14, 0);
     }
     if (g->fever) {
         sprintf(buf, "FEVER! x2 SCORE");
