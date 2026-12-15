@@ -18,6 +18,7 @@
 #define FEVER_DURATION  5.0f
 #define FEVER_SPEED_MUL 1.3f
 #define SPRING_SHOE_TIME 8.0f    /* 彈簧鞋持續秒數 */
+#define SHIELD_TIME      5.0f    /* 護盾持續秒數（期間抵銷所有碰撞） */
 #define COSTUME_TIME    12.0f    /* 服飾持續秒數 */
 #define SCORE_MUL_COSTUME 1.5f
 
