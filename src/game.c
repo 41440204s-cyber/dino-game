@@ -33,6 +33,17 @@ static void push_fx(Game* g, FxEvent ev, float x, float y)
     g->fxCount++;
 }
 
+/* 流動彩虹色：三相正弦生成循環 RGB，相位隨時間漂移形成流暢漸層 */
+static Color rainbow_at(float phase)
+{
+    Color c;
+    c.r = (uint8_t)(128.f + 127.f * sinf(phase));
+    c.g = (uint8_t)(128.f + 127.f * sinf(phase + 2.094f));
+    c.b = (uint8_t)(128.f + 127.f * sinf(phase + 4.189f));
+    c.a = 255;
+    return c;
+}
+
 /* ---- 速度曲線：三段加速 + 狂熱 ---- */
 static float speed_at_meters(float meters)
 {
@@ -135,6 +146,7 @@ static void on_hit(Game* g)
         push_sfx(g, SFX_SHIELD);
         push_fx(g, FXP_SPARK, g_dino.x, g_dino.y - 30 * g_dino.scale);
         g->shakeT = 0.15f; g->shakeMag = 5.f;
+        g->impactT = IMPACT_TIME;   /* 護盾吸收撞擊：高對比撞擊幀 */
         return;
     }
     push_sfx(g, SFX_HIT);
@@ -313,6 +325,7 @@ bool game_update(Game* g, float dt)
                 dino_grant_shield(&g_dino);
                 push_sfx(g, SFX_SHIELD);
                 push_fx(g, FXP_SPARK, p->x, p->y);
+                g->impactT = IMPACT_TIME;   /* 護盾獲得瞬間：高對比撞擊幀 */
                 break;
             case PU_PAD:
                 /* 弹簧垫：弹飞至高空 */
@@ -334,6 +347,7 @@ bool game_update(Game* g, float dt)
         }
 
         if (g->shakeT > 0) g->shakeT -= dt;
+        if (g->impactT > 0) g->impactT -= dt;
         break;
     }
     }
@@ -419,7 +433,8 @@ void game_draw(Game* g)
     }
     render_begin(shx, shy);
 
-    Color tint = color_rgba(0, 0, 0, 0); /* 背景层已含日夜色调，物体微染 */
+    Color tint = world_ambient_tint(&g_world, color_rgba(0, 0, 0, 0)); /* 夜間物體微染（日夜×季節融合） */
+    Color plantT = season_plant_tint(season_phase(g_world.seasonM));   /* 植物隨季節染色 */
     world_draw_background(&g_world);
 
     if (g->state == STATE_TITLE) {
@@ -452,10 +467,20 @@ void game_draw(Game* g)
         if (g_pu.list[i].active) draw_powerup(&g_pu.list[i], g->time);
     for (int i = 0; i < MAX_EGGS; i++)
         if (g_eggs.list[i].active && !g_eggs.list[i].cracked) draw_egg(&g_eggs.list[i]);
-    for (int i = 0; i < MAX_OBSTACLES; i++)
-        if (g_obs.list[i].active) draw_obstacle(&g_obs.list[i], tint);
+    for (int i = 0; i < MAX_OBSTACLES; i++) {
+        if (!g_obs.list[i].active) continue;
+        /* 仙人掌/植物套季節色（春嫩綠、秋楓紅、冬霜白）；翼龍維持日夜微染 */
+        Color ot = (g_obs.list[i].type == OB_PTEROSAU)
+                 ? tint : color_lerp(tint, plantT, 0.75f);
+        draw_obstacle(&g_obs.list[i], ot);
+    }
 
-    draw_dino(&g_dino, g->time, tint);
+    /* 護盾生效時：恐龍套用流動彩虹染色（mixt 以 0.35 疊加），
+       障礙物維持原本微染不受影響 */
+    Color dinoTint = tint;
+    if (g_dino.shield)
+        dinoTint = rainbow_at(g->time * 6.f);
+    draw_dino(&g_dino, g->time, dinoTint);
     particles_draw(&g_parts);
     if (g->fever) draw_fever_lines(g);
 
@@ -464,6 +489,24 @@ void game_draw(Game* g)
         r_rect(0, 0, SCREEN_W, SCREEN_H, color_rgba(0, 0, 0, 110));
     else if (g->state == STATE_GAMEOVER)
         r_rect(0, 0, SCREEN_W, SCREEN_H, color_rgba(20, 0, 0, 90));
+
+    /* 撞擊幀：護盾觸發/吸收瞬間的高對比白閃 + 擴散衝擊環 */
+    if (g->impactT > 0) {
+        float k = g->impactT / IMPACT_TIME;   /* 1 → 0 */
+        r_rect(0, 0, SCREEN_W, SCREEN_H,
+               color_rgba(255, 255, 255, (uint8_t)(210 * k)));
+        float rr = (1.f - k) * 420.f + 40.f;
+        int seg = 24;
+        for (int i = 0; i < seg; i++) {
+            float a0 = (float)i / seg * 6.28318f;
+            float a1 = (float)(i + 1) / seg * 6.28318f;
+            r_capsule(g_dino.x + cosf(a0) * rr,
+                      g_dino.y - 30 * g_dino.scale + sinf(a0) * rr,
+                      g_dino.x + cosf(a1) * rr,
+                      g_dino.y - 30 * g_dino.scale + sinf(a1) * rr,
+                      3.f, color_rgba(255, 255, 255, (uint8_t)(170 * k)));
+        }
+    }
 
     render_end();
 

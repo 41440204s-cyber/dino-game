@@ -6,6 +6,7 @@
 #include "render.h"
 #include <string.h>
 #include <math.h>
+#include <stdlib.h>   /* malloc / free（渲染緩衝區配置） */
 
 static float clampf_local2(float v, float lo, float hi)
 {
