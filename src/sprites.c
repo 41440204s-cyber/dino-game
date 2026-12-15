@@ -1,0 +1,446 @@
+/* sprites.c — 程序化向量美术（分区块绘制） */
+#include "sprites.h"
+#include <math.h>
+#include <string.h>
+
+/* =========================================================
+ *  粒子系统
+ * ========================================================= */
+void particles_init(Particles* p) { memset(p, 0, sizeof(*p)); }
+
+static Particle* p_find(Particles* p)
+{
+    for (int i = 0; i < MAX_PARTICLES; i++)
+        if (!p->list[i].active) return &p->list[i];
+    return NULL;
+}
+
+void particles_burst(Particles* p, FxEvent ev, float x, float y)
+{
+    int n;
+    switch (ev) {
+    case FXP_DUST: n = 3; break;
+    case FXP_LAND: n = 8; break;
+    case FXP_CRACK: n = 14; break;
+    case FXP_CONFETTI: n = 26; break;
+    case FXP_SPARK: n = 12; break;
+    case FXP_FEVER: n = 18; break;
+    case FXP_SMASH: n = 16; break;
+    default: n = 6; break;
+    }
+    for (int i = 0; i < n; i++) {
+        Particle* pt = p_find(p);
+        if (!pt) return;
+        pt->active = true;
+        pt->life = pt->maxLife = randf(0.35f, 0.9f);
+        pt->gravity = true;
+        pt->col = color_rgb(200, 200, 200);
+        pt->size = randf(2.f, 5.f);
+
+        switch (ev) {
+        case FXP_DUST:
+            pt->x = x + randf(-6, 6); pt->y = y;
+            pt->vx = randf(-90, -30); pt->vy = randf(-60, -10);
+            pt->col = color_rgba(190, 160, 120, 200);
+            pt->size = randf(2.5f, 6.f);
+            pt->gravity = false;
+            break;
+        case FXP_LAND:
+            pt->x = x + randf(-10, 10); pt->y = y;
+            pt->vx = randf(-140, 140); pt->vy = randf(-120, -20);
+            pt->col = color_rgba(200, 170, 130, 220);
+            break;
+        case FXP_CRACK:
+            pt->x = x; pt->y = y;
+            pt->vx = randf(-180, 180); pt->vy = randf(-260, -40);
+            pt->col = color_rgba(250, 245, 230, 255);
+            pt->size = randf(3.f, 7.f);
+            break;
+        case FXP_CONFETTI: {
+            static const Color CC[] = {
+                {255,90,90,255},{255,200,60,255},{90,200,255,255},{160,255,120,255},{230,120,255,255}
+            };
+            pt->x = x; pt->y = y;
+            pt->vx = randf(-220, 220); pt->vy = randf(-330, -80);
+            pt->col = CC[randi(0, 4)];
+            pt->size = randf(3.f, 6.5f);
+            break;
+        }
+        case FXP_SPARK:
+            pt->x = x; pt->y = y;
+            pt->vx = randf(-160, 160); pt->vy = randf(-160, 160);
+            pt->col = color_rgba(120, 220, 255, 255);
+            pt->gravity = false;
+            pt->size = randf(1.5f, 3.5f);
+            break;
+        case FXP_FEVER:
+            pt->x = x + randf(-20, 20); pt->y = y + randf(-30, 30);
+            pt->vx = randf(-60, 60); pt->vy = randf(-120, -30);
+            pt->col = color_rgba(255, 140 + (uint8_t)randi(0, 80), 40, 230);
+            pt->size = randf(3.f, 8.f);
+            break;
+        case FXP_SMASH:
+            pt->x = x; pt->y = y + randf(-20, 10);
+            pt->vx = randf(-240, 60); pt->vy = randf(-280, -60);
+            pt->col = color_rgba(90, 190, 90, 255);
+            pt->size = randf(3.f, 8.f);
+            break;
+        default: break;
+        }
+    }
+}
+
+void particles_update(Particles* p, float dt)
+{
+    for (int i = 0; i < MAX_PARTICLES; i++) {
+        Particle* pt = &p->list[i];
+        if (!pt->active) continue;
+        pt->life -= dt;
+        if (pt->life <= 0) { pt->active = false; continue; }
+        if (pt->gravity) pt->vy += 900.f * dt;
+        pt->x += pt->vx * dt;
+        pt->y += pt->vy * dt;
+    }
+}
+
+void particles_draw(const Particles* p)
+{
+    for (int i = 0; i < MAX_PARTICLES; i++) {
+        const Particle* pt = &p->list[i];
+        if (!pt->active) continue;
+        float a = pt->life / pt->maxLife;
+        r_circle(pt->x, pt->y, pt->size * (0.5f + 0.5f * a),
+                 color_alpha(pt->col, a));
+    }
+}
+
+/* =========================================================
+ *  恐龍（程序化向量：貝塞爾身体、奔跑腿部、服飾）
+ * ========================================================= */
+static Color mixt(Color base, Color tint) { return tint.a ? color_lerp(base, tint, 0.35f) : base; }
+
+void draw_dino(const Dino* d, float t, Color tint)
+{
+    float s = d->scale;
+    float x = d->x, y = d->y;
+
+    /* 阴影 */
+    float airH = GROUND_Y - y;
+    float shScale = clampf(1.f - airH / 500.f, 0.35f, 1.f);
+    r_ellipse(x, GROUND_Y + 6, 30 * s * shScale, 6 * shScale,
+              color_rgba(40, 30, 20, (uint8_t)(90 * shScale)));
+
+    Color body  = mixt(color_rgb(86, 170, 88), tint);
+    Color dark  = mixt(color_rgb(52, 128, 66), tint);
+    Color belly = mixt(color_rgb(198, 232, 168), tint);
+
+    float bob = d->onGround ? sinf(d->runPhase * 2.f) * 1.5f : 0.f;
+    float by = y - bob;   /* 身体基准 y（脚底） */
+
+    /* --- 尾巴（三段渐细 capsule） --- */
+    float wag = sinf(d->runPhase) * 4.f;
+    r_capsule(x - 8 * s,  by - 30 * s, x - 26 * s, by - 24 * s + wag * 0.4f, 15 * s, body);
+    r_capsule(x - 26 * s, by - 24 * s + wag * 0.4f, x - 40 * s, by - 16 * s + wag, 9 * s, dark);
+
+    /* --- 腿（奔跑循环 / 空中收腿） --- */
+    float legA, legB;
+    if (d->onGround) {
+        legA = sinf(d->runPhase) * 10.f;
+        legB = sinf(d->runPhase + 3.14159f) * 10.f;
+    } else if (d->diving) {
+        legA = 8.f; legB = 12.f;
+    } else {
+        legA = -6.f; legB = -10.f;   /* 跳跃收腿 */
+    }
+    Color legCol = (d->springTimer > 0)
+                 ? mixt(color_rgb(255, 140, 40), tint)   /* 弹簧鞋橙色 */
+                 : dark;
+    /* 后腿 */
+    r_capsule(x - 6 * s, by - 22 * s, x - 6 * s + legB * 0.6f * s, by - 2 * s, 8 * s, legCol);
+    r_ellipse(x - 6 * s + legB * 0.6f * s + 3 * s, by - 1 * s, 7 * s, 3.5f * s, legCol);
+    /* 前腿 */
+    r_capsule(x + 6 * s, by - 22 * s, x + 6 * s + legA * 0.6f * s, by - 2 * s, 8 * s, legCol);
+    r_ellipse(x + 6 * s + legA * 0.6f * s + 3 * s, by - 1 * s, 7 * s, 3.5f * s, legCol);
+    /* 弹簧鞋 coil */
+    if (d->springTimer > 0) {
+        for (int i = 0; i < 3; i++) {
+            float cy = by - 4 * s - i * 3.2f * s;
+            r_capsule(x - 10 * s, cy, x + 12 * s, cy, 1.6f * s,
+                      color_rgb(255, 220, 120));
+        }
+    }
+
+    /* --- 身体 --- */
+    r_ellipse(x, by - 30 * s, 19 * s, 17 * s, body);
+    r_ellipse(x + 3 * s, by - 26 * s, 11 * s, 10 * s, belly);
+
+    /* --- 脖子与头 --- */
+    float headY = by - 46 * s + (d->diving ? 6 * s : 0.f);
+    float headX = x + 13 * s;
+    r_capsule(x + 6 * s, by - 36 * s, headX - 2 * s, headY + 4 * s, 12 * s, body);
+    /* 头部 */
+    r_ellipse(headX, headY, 12 * s, 9 * s, body);
+    /* 口鼻部 */
+    r_round_rect(headX + 2 * s, headY - 3 * s, 14 * s, 8 * s, 3 * s, body);
+    /* 嘴线 */
+    r_capsule(headX + 4 * s, headY + 2.5f * s, headX + 15 * s, headY + 2.5f * s, 1.2f * s, dark);
+    /* 鼻孔 */
+    r_circle(headX + 12 * s, headY - 1 * s, 1.1f * s, dark);
+
+    /* --- 眼睛（含眨眼） --- */
+    bool blink = d->blinkT < 0.f;
+    if (d->costume == COSTUME_SUNGLASSES) {
+        /* 墨鏡：横跨眼部的黑条 */
+        r_round_rect(headX - 4 * s, headY - 5 * s, 14 * s, 6 * s, 2 * s,
+                     color_rgb(20, 20, 26));
+        r_capsule(headX - 4 * s, headY - 3 * s, headX - 11 * s, headY - 4 * s, 1.6f * s,
+                  color_rgb(20, 20, 26));
+    } else if (blink) {
+        r_capsule(headX + 1 * s, headY - 2.5f * s, headX + 6 * s, headY - 2.5f * s,
+                  1.4f * s, dark);
+    } else {
+        r_circle(headX + 3.5f * s, headY - 2.5f * s, 3 * s, color_rgb(255, 255, 255));
+        r_circle(headX + 4.5f * s, headY - 2.5f * s, 1.6f * s, color_rgb(20, 30, 20));
+    }
+
+    /* --- 小手 --- */
+    float armSw = d->onGround ? sinf(d->runPhase + 1.f) * 3.f : -4.f;
+    r_capsule(x + 4 * s, by - 30 * s, x + 12 * s, by - 24 * s + armSw * s, 4.5f * s, dark);
+
+    /* --- 服饰 --- */
+    switch (d->costume) {
+    case COSTUME_PARTY_HAT: {
+        float hx = headX - 2 * s, hy = headY - 8 * s;
+        float pts[6] = { hx - 6 * s, hy, hx + 6 * s, hy, hx, hy - 16 * s };
+        r_poly(pts, 3, color_rgb(240, 80, 120));
+        r_circle(hx, hy - 16 * s, 3 * s, color_rgb(255, 220, 80));
+        /* 彩带条纹 */
+        r_capsule(hx - 3 * s, hy - 5 * s, hx + 3 * s, hy - 5 * s, 1.6f * s,
+                  color_rgb(255, 255, 255));
+        break;
+    }
+    case COSTUME_SCARF: {
+        float ny = by - 38 * s;
+        r_capsule(x + 2 * s, ny, x + 14 * s, ny - 2 * s, 5 * s,
+                  color_rgb(220, 60, 60));
+        /* 飘动巾尾 */
+        float w1 = sinf(t * 9.f) * 5.f;
+        float w2 = sinf(t * 9.f + 1.5f) * 6.f;
+        r_capsule(x - 2 * s, ny, x - 14 * s, ny + 4 * s + w1, 4 * s,
+                  color_rgb(220, 60, 60));
+        r_capsule(x - 14 * s, ny + 4 * s + w1, x - 24 * s, ny + 10 * s + w2, 3.4f * s,
+                  color_rgb(190, 45, 45));
+        break;
+    }
+    case COSTUME_CROWN: {
+        float cx0 = headX - 8 * s, cy0 = headY - 8 * s;
+        /* 七点多边形皇冠（含底部收口） */
+        float crown[14] = {
+            cx0, cy0, cx0 + 16 * s, cy0,
+            cx0 + 16 * s, cy0 - 6 * s, cx0 + 12 * s, cy0 - 1.5f * s,
+            cx0 + 8 * s, cy0 - 9 * s, cx0 + 4 * s, cy0 - 1.5f * s,
+            cx0, cy0 - 6 * s
+        };
+        r_poly(crown, 7, color_rgb(255, 200, 40));
+        r_circle(cx0 + 8 * s, cy0 - 9 * s, 1.8f * s, color_rgb(255, 90, 90));
+        break;
+    }
+    default: break;
+    }
+
+    /* --- 护盾光环 --- */
+    if (d->shield) {
+        float rr = 34 * s + sinf(t * 6.f) * 2.5f;
+        r_circle(x + 2 * s, by - 30 * s, rr, color_rgba(90, 210, 255, 46));
+        /* 环描边 */
+        int seg = 26;
+        for (int i = 0; i < seg; i++) {
+            float a0 = (float)i / seg * 6.28318f + t * 2.f;
+            float a1 = (float)(i + 1) / seg * 6.28318f + t * 2.f;
+            r_capsule(x + 2 * s + cosf(a0) * rr, by - 30 * s + sinf(a0) * rr,
+                      x + 2 * s + cosf(a1) * rr, by - 30 * s + sinf(a1) * rr,
+                      1.8f, color_rgba(140, 230, 255, 190));
+        }
+    }
+}
+
+/* =========================================================
+ *  仙人掌 / 翼龍
+ * ========================================================= */
+static void draw_cactus_one(float cx, float baseY, float w, float h, Color body, Color dark)
+{
+    /* 主干 */
+    r_round_rect(cx - w * 0.5f, baseY - h, w, h, w * 0.45f, body);
+    /* 顶部高光 */
+    r_round_rect(cx - w * 0.28f, baseY - h + 3, w * 0.22f, h - 8, w * 0.1f,
+                 color_alpha(color_rgb(180, 240, 170), 0.5f));
+    /* 侧枝（高度过半才有） */
+    if (h > 40) {
+        float ay = baseY - h * 0.55f;
+        r_capsule(cx - w * 0.4f, ay, cx - w * 1.1f, ay - 2, w * 0.5f, body);
+        r_capsule(cx - w * 1.1f, ay - 2, cx - w * 1.1f, ay - h * 0.3f, w * 0.5f, body);
+        r_capsule(cx + w * 0.4f, ay - h * 0.12f, cx + w * 1.05f, ay - h * 0.14f,
+                  w * 0.45f, body);
+        r_capsule(cx + w * 1.05f, ay - h * 0.14f, cx + w * 1.05f, ay - h * 0.42f,
+                  w * 0.45f, body);
+    }
+    /* 底部阴影 */
+    r_capsule(cx - w * 0.5f, baseY - 1, cx + w * 0.5f, baseY - 1, 2, dark);
+}
+
+void draw_obstacle(const Obstacle* o, Color tint)
+{
+    if (o->smashed) {
+        /* 碎裂动画：碎片飞散由粒子处理，此处画残余矮桩 */
+        float a = 1.f - o->smashT / 0.6f;
+        draw_cactus_one(o->x + o->w * 0.5f, o->y, o->w * 0.6f, o->h * 0.3f,
+                        color_alpha(mixt(color_rgb(70, 150, 70), tint), a),
+                        color_alpha(mixt(color_rgb(40, 100, 48), tint), a));
+        return;
+    }
+
+    Color body = mixt(color_rgb(74, 156, 74), tint);
+    Color dark = mixt(color_rgb(44, 106, 50), tint);
+
+    if (o->type == OB_CACTUS_SMALL) {
+        draw_cactus_one(o->x + o->w * 0.5f, o->y, o->w, o->h, body, dark);
+    } else if (o->type == OB_CACTUS_GROUP) {
+        float cw = 20.f;
+        for (int i = 0; i < o->variant; i++) {
+            float hh = o->h * (1.f - 0.12f * fabsf((float)i - o->variant * 0.5f + 0.25f));
+            draw_cactus_one(o->x + cw * 0.5f + i * (cw + 6.f), o->y, cw, hh, body, dark);
+        }
+    } else if (o->type == OB_CACTUS_BIG) {
+        for (int i = 0; i < 3; i++)
+            draw_cactus_one(o->x + 12.f + i * 20.f, o->y,
+                            18.f, o->h * (1.f - 0.15f * (float)abs(i - 1)), body, dark);
+    } else { /* OB_PTEROSAU */
+        float flap = sinf(o->wingPhase);
+        Color pBody = mixt(color_rgb(150, 110, 190), tint);
+        Color pDark = mixt(color_rgb(100, 70, 140), tint);
+        float cx = o->x + o->w * 0.5f, cy = o->y - o->h * 0.5f;
+        /* 翅膀（上下拍动） */
+        float wy = cy - flap * 14.f;
+        float wl[6] = { cx - 4, cy, cx - 30, wy, cx - 10, cy + 6 };
+        float wr[6] = { cx + 4, cy, cx + 30, wy, cx + 10, cy + 6 };
+        r_poly(wl, 3, pDark);
+        r_poly(wr, 3, pDark);
+        /* 身体 */
+        r_ellipse(cx, cy, 16, 9, pBody);
+        /* 头＋喙 */
+        r_ellipse(cx + 14, cy - 4, 7, 5, pBody);
+        float beak[6] = { cx + 19, cy - 6, cx + 32, cy - 3, cx + 19, cy - 1 };
+        r_poly(beak, 3, color_rgb(240, 170, 60));
+        /* 眼 */
+        r_circle(cx + 15, cy - 5, 1.6f, color_rgb(25, 20, 35));
+        /* 尾 */
+        float tail[6] = { cx - 14, cy - 2, cx - 24, cy - 6, cx - 14, cy + 3 };
+        r_poly(tail, 3, pBody);
+    }
+}
+
+/* =========================================================
+ *  道具（彈簧鞋 / 護盾 / 彈簧墊）
+ * ========================================================= */
+void draw_powerup(const Powerup* p, float t)
+{
+    Rect r = powerup_rect(p);
+    float cx = r.x + r.w * 0.5f, cy = r.y + r.h * 0.5f;
+
+    if (p->used) {
+        /* 踩下动画：弹簧垫压缩消失 */
+        float a = 1.f - p->useT / 0.5f;
+        r_rect(r.x, r.y + r.h * (1.f - a), r.w, r.h * a,
+               color_rgba(255, 170, 40, (uint8_t)(200 * a)));
+        return;
+    }
+
+    switch (p->type) {
+    case PU_SPRING_SHOES: {
+        /* 光晕＋弹簧图标 */
+        r_circle(cx, cy, 24 + sinf(t * 5.f) * 2, color_rgba(255, 180, 60, 60));
+        /* 弹簧圈 */
+        for (int i = 0; i < 4; i++) {
+            float yy = cy + 10 - i * 6.5f;
+            r_capsule(cx - 9, yy, cx + 9, yy - 2.5f, 2.6f,
+                      color_rgb(255, 170, 50));
+        }
+        /* 顶板与底板 */
+        r_round_rect(cx - 11, cy - 18, 22, 4.5f, 2, color_rgb(255, 210, 90));
+        r_round_rect(cx - 11, cy + 13, 22, 4.5f, 2, color_rgb(255, 210, 90));
+        break;
+    }
+    case PU_SHIELD: {
+        r_circle(cx, cy, 22 + sinf(t * 5.f) * 2, color_rgba(90, 200, 255, 60));
+        /* 盾形 */
+        float pts[16] = {
+            cx, cy - 15, cx + 12, cy - 9, cx + 12, cy + 2,
+            cx + 8, cy + 10, cx, cy + 16, cx - 8, cy + 10,
+            cx - 12, cy + 2, cx - 12, cy - 9
+        };
+        r_poly(pts, 8, color_rgba(70, 180, 250, 230));
+        float inner[8] = { cx, cy - 11, cx + 8, cy - 6.5f, cx, cy + 11, cx - 8, cy - 6.5f };
+        r_poly(inner, 4, color_rgba(190, 240, 255, 230));
+        break;
+    }
+    case PU_PAD:
+    default: {
+        /* 地形弹簧垫：底座＋弹簧＋顶板 */
+        float press = 0;
+        r_rect(r.x + 4, r.y + r.h - 4, r.w - 8, 4, color_rgb(120, 90, 60));
+        for (int i = 0; i < 3; i++) {
+            float yy = r.y + r.h - 6 - i * 3.4f - press;
+            r_capsule(r.x + 8, yy, r.x + r.w - 8, yy - 1.5f, 2.4f,
+                      color_rgb(255, 170, 50));
+        }
+        r_round_rect(r.x + 2, r.y - 2 - press, r.w - 4, 6, 3,
+                     color_rgb(255, 200, 80));
+        /* 提示箭头 */
+        float ay = r.y - 16 - sinf(t * 6.f) * 3;
+        float arrow[6] = { cx - 6, ay + 6, cx + 6, ay + 6, cx, ay - 2 };
+        r_poly(arrow, 3, color_rgba(255, 220, 100, 200));
+        break;
+    }
+    }
+}
+
+/* =========================================================
+ *  恐龙蛋
+ * ========================================================= */
+void draw_egg(const Egg* e)
+{
+    if (e->cracked) return;   /* 破裂后仅粒子 */
+    float cx = e->x + e->w * 0.5f;
+    float cy = e->y - e->h * 0.5f;
+    float wob = sinf(e->wobble) * 0.08f;
+
+    /* 阴影 */
+    r_ellipse(cx, e->y + 3, e->w * 0.6f, 4, color_rgba(40, 30, 20, 90));
+
+    /* 蛋体＋斑点（滚动时轻微晃动） */
+    float ox = sinf(e->wobble) * 2.f;
+    r_ellipse_grad(cx + ox, cy, e->w * 0.5f, e->h * 0.5f,
+                   color_rgb(252, 246, 230), color_rgb(222, 200, 170));
+    /* 斑点 */
+    r_circle(cx - 6 + ox, cy - 6, 3, color_rgba(200, 150, 110, 200));
+    r_circle(cx + 7 + ox, cy + 2, 2.4f, color_rgba(200, 150, 110, 200));
+    r_circle(cx - 2 + ox, cy + 9, 2, color_rgba(200, 150, 110, 180));
+    /* 高光 */
+    r_ellipse(cx - 5 + ox, cy - 10, 4, 6, color_rgba(255, 255, 255, 120));
+    (void)wob;
+}
+
+/* =========================================================
+ *  标题画面大恐龍
+ * ========================================================= */
+void draw_title_dino(float t)
+{
+    Dino demo;
+    dino_init(&demo);
+    demo.x = SCREEN_W * 0.5f;
+    demo.y = GROUND_Y;
+    demo.runPhase = t * 6.f;
+    demo.costume = (Costume)(1 + ((int)t / 2) % (COSTUME_COUNT - 1));
+    demo.scale = 1.6f;
+    draw_dino(&demo, t, color_rgba(0, 0, 0, 0));
+}
