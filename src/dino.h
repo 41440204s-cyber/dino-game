@@ -32,6 +32,9 @@ typedef struct {
     float springTimer; /* 彈簧鞋剩餘秒數 */
     bool  shield;      /* 護盾 */
 
+    float fireTimer;   /* 噴火龍剩餘秒數 */
+    int   fireShots;   /* 剩餘火球發數 */
+
     Costume costume;
     float costumeTimer;
 
@@ -46,6 +49,7 @@ void dino_set_dive(Dino* d, bool diving);
 void dino_set_crouch(Dino* d, bool crouching);   /* 蹲下（僅地面有效） */
 void dino_grant_spring_shoes(Dino* d);
 void dino_grant_shield(Dino* d);
+void dino_grant_fire(Dino* d);                   /* 噴火龍：發數回滿、計時重置 */
 void dino_grow(Dino* d);                       /* 能量：体型 +0.5（上限 2.0） */
 void dino_wear_random_costume(Dino* d);        /* 随机服飾（旧换新，计时重置） */
 
