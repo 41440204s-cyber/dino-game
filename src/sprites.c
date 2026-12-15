@@ -314,18 +314,24 @@ void draw_dino(const Dino* d, float t, Color tint)
     default: break;
     }
 
-    /* --- 护盾光环 --- */
+    /* --- 护盾光环（流动彩虹：环描边按相位生成循环 RGB） --- */
     if (d->shield) {
         float rr = (34.f + 6.f * cf) * s + sinf(t * 6.f) * 2.5f;
-        r_circle(x + 2 * s, bodyCY, rr, color_rgba(90, 210, 255, 46));
+        r_circle(x + 2 * s, bodyCY, rr, color_rgba(255, 255, 255, 40));
         /* 环描边 */
         int seg = 26;
         for (int i = 0; i < seg; i++) {
             float a0 = (float)i / seg * 6.28318f + t * 2.f;
             float a1 = (float)(i + 1) / seg * 6.28318f + t * 2.f;
+            float ph = (float)i / seg * 12.56637f + t * 5.f;
+            Color rc;
+            rc.r = (uint8_t)(128.f + 127.f * sinf(ph));
+            rc.g = (uint8_t)(128.f + 127.f * sinf(ph + 2.094f));
+            rc.b = (uint8_t)(128.f + 127.f * sinf(ph + 4.189f));
+            rc.a = 190;
             r_capsule(x + 2 * s + cosf(a0) * rr, bodyCY + sinf(a0) * rr,
                       x + 2 * s + cosf(a1) * rr, bodyCY + sinf(a1) * rr,
-                      1.8f, color_rgba(140, 230, 255, 190));
+                      1.8f, rc);
         }
     }
 }

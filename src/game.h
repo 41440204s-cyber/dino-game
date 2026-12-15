@@ -20,6 +20,7 @@
 #define SPRING_SHOE_TIME 8.0f    /* 彈簧鞋持續秒數 */
 #define COSTUME_TIME    12.0f    /* 服飾持續秒數 */
 #define SCORE_MUL_COSTUME 1.5f
+#define IMPACT_TIME     0.18f    /* 護盾撞擊幀閃光秒數 */
 
 typedef enum {
     STATE_TITLE,
@@ -54,6 +55,7 @@ typedef struct {
     float     feverTimer;
     float     shakeT;        /* 畫面震動剩餘時間 */
     float     shakeMag;
+    float     impactT;       /* 撞擊幀閃光剩餘時間（護盾觸發/吸收瞬間） */
     /* 生成器計時 */
     float     obstacleTimer;
     float     powerupTimer;
