@@ -1,5 +1,7 @@
 /* obstacle.c — 障碍生成与更新 */
 #include "obstacle.h"
+#include "game.h"      /* GROUND_Y */
+#include "render.h"    /* SCREEN_W */
 #include <string.h>
 
 static void reset_obs(Obstacle* o)

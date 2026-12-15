@@ -9,6 +9,7 @@
 
 typedef struct {
     float x, y;        /* y = 底部 */
+    float w, h;        /* 尺寸（碰撞盒/绘制） */
     float wobble;      /* 滚动晃动相位 */
     bool  active;
     bool  cracked;     /* 已破裂（播放蛋壳飞溅后移除） */

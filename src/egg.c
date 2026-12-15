@@ -1,5 +1,6 @@
 /* egg.c — 恐龙蛋生成与更新 */
 #include "egg.h"
+#include "render.h"    /* SCREEN_W */
 #include <string.h>
 
 void eggs_init(EggField* f)
@@ -52,7 +53,9 @@ void eggs_update(EggField* f, float dt, float speed)
 
 Rect egg_rect(const Egg* e)
 {
-    return (Rect){ e->x, e->y - e->h, e->w, e->h };
+    Rect r;
+    r.x = e->x; r.y = e->y - e->h; r.w = e->w; r.h = e->h;
+    return r;
 }
 
 EggReward egg_roll_reward(void)
