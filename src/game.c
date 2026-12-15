@@ -19,6 +19,10 @@ static PowerupField  g_pu;
 static EggField      g_eggs;
 static Particles     g_parts;
 
+/* 前向宣告 */
+static void load_settings(void);
+static void save_settings(void);
+
 /* ---- 事件入隊 ---- */
 static void push_sfx(Game* g, SfxEvent ev)
 {
@@ -54,6 +58,8 @@ void game_init(Game* g)
     eggs_init(&g_eggs);
     particles_init(&g_parts);
     game_load_highscore(g);
+    load_settings();
+    audio_bgm_start(BGM_TITLE);
 }
 
 void game_reset(Game* g)
@@ -114,6 +120,41 @@ void game_save_highscore(const Game* g)
     }
 }
 
+/* ---- 設定存檔（音量等） ---- */
+static void load_settings(void)
+{
+    char path[MAX_PATH];
+    if (!ExpandEnvironmentStringsA(
+            "%APPDATA%\\DinoTRexRun\\settings.dat", path, MAX_PATH)) return;
+    FILE* f = fopen(path, "rb");
+    if (f) {
+        int vol = 10;
+        if (fread(&vol, sizeof(vol), 1, f) == 1) {
+            if (vol < 0) vol = 0;
+            if (vol > 10) vol = 10;
+            audio_set_volume(vol);
+        }
+        fclose(f);
+    }
+}
+
+static void save_settings(void)
+{
+    char path[MAX_PATH];
+    if (!ExpandEnvironmentStringsA(
+            "%APPDATA%\\DinoTRexRun\\settings.dat", path, MAX_PATH)) return;
+    char dir[MAX_PATH];
+    strcpy(dir, path);
+    char* slash = strrchr(dir, '\\');
+    if (slash) { *slash = 0; CreateDirectoryA(dir, NULL); }
+    FILE* f = fopen(path, "wb");
+    if (f) {
+        int vol = audio_get_volume();
+        fwrite(&vol, sizeof(vol), 1, f);
+        fclose(f);
+    }
+}
+
 void game_drain_sfx(Game* g)
 {
     for (int i = 0; i < g->sfxCount; i++) audio_play(g->sfxQueue[i]);
@@ -141,6 +182,7 @@ static void on_hit(Game* g)
     push_fx(g, FXP_DUST, g_dino.x, g_dino.y);
     g->shakeT = 0.4f; g->shakeMag = 10.f;
     g->state = STATE_GAMEOVER;
+    audio_bgm_start(BGM_GAMEOVER);
     if (g->score > g->highScore) {
         g->highScore = g->score;
         game_save_highscore(g);
@@ -177,6 +219,19 @@ bool game_update(Game* g, float dt)
     /* 全域按鍵 */
     if (key_pressed(VK_ESCAPE)) return false;
     if (key_pressed('M')) audio_set_muted(!audio_is_muted());
+    if (key_pressed('[')) {
+        int v = audio_get_volume() - 1;
+        if (v < 0) v = 0;
+        audio_set_volume(v);
+        save_settings();
+    }
+    if (key_pressed(']')) {
+        int v = audio_get_volume() + 1;
+        if (v > 10) v = 10;
+        audio_set_volume(v);
+        if (audio_is_muted()) audio_set_muted(false);  /* 調高音量自動解除靜音 */
+        save_settings();
+    }
 
     switch (g->state) {
     case STATE_TITLE:
@@ -186,12 +241,16 @@ bool game_update(Game* g, float dt)
             key_pressed(VK_UP) || key_pressed(VK_RETURN)) {
             game_reset(g);
             g->state = STATE_PLAYING;
+            audio_bgm_start(BGM_GAMEPLAY);
         }
         break;
 
     case STATE_PAUSED:
-        if (key_pressed('P') || key_pressed(VK_SPACE))
+        if (key_pressed('P') || key_pressed(VK_SPACE)) {
             g->state = STATE_PLAYING;
+            audio_bgm_resume();
+            push_sfx(g, SFX_RESUME);
+        }
         break;
 
     case STATE_GAMEOVER:
@@ -202,12 +261,18 @@ bool game_update(Game* g, float dt)
             key_pressed(VK_RETURN)) {
             game_reset(g);
             g->state = STATE_PLAYING;
+            audio_bgm_start(BGM_GAMEPLAY);
         }
         break;
 
     case STATE_PLAYING:
     default: {
-        if (key_pressed('P')) { g->state = STATE_PAUSED; break; }
+        if (key_pressed('P')) {
+            g->state = STATE_PAUSED;
+            audio_bgm_pause();
+            push_sfx(g, SFX_PAUSE);
+            break;
+        }
 
         /* 速度：基础曲线 + 狂熱加成，平滑过渡 */
         float target = speed_at_meters(g->meters);
@@ -217,12 +282,16 @@ bool game_update(Game* g, float dt)
         /* 狂熱計時 */
         if (g->fever) {
             g->feverTimer -= dt;
-            if (g->feverTimer <= 0) g->fever = false;
+            if (g->feverTimer <= 0) {
+                g->fever = false;
+                audio_bgm_start(BGM_GAMEPLAY);   /* 換回遊玩曲 */
+            }
         } else if (g->meters > 300.f && randf(0, 1) < dt * 0.02f) {
             g->fever = true;
             g->feverTimer = FEVER_DURATION;
             push_sfx(g, SFX_FEVER_START);
             push_fx(g, FXP_FEVER, g_dino.x, g_dino.y - 40);
+            audio_bgm_start(BGM_GAMEPLAY_FEVER); /* Fever 變奏 */
         }
 
         /* 距离与得分 */
@@ -254,12 +323,16 @@ bool game_update(Game* g, float dt)
         }
         /* 地面↓蹲下矮身；空中↓俯衝 */
         bool downHeld = key_down(VK_DOWN) || key_down('S');
-        if (g_dino.onGround)
+        if (g_dino.onGround) {
             dino_set_crouch(&g_dino, downHeld);
-        else
+        } else {
+            if (downHeld && !g_dino.diving) push_sfx(g, SFX_DIVE);
             dino_set_dive(&g_dino, downHeld);
+        }
 
+        bool wasOnGround = g_dino.onGround;
         dino_update(&g_dino, dt, g->speed);
+        if (!wasOnGround && g_dino.onGround) push_sfx(g, SFX_LAND);
 
         /* 世界与各系统推进 */
         world_update(&g_world, dt, g->speed);
@@ -394,6 +467,17 @@ static void draw_hud(Game* g)
     if (audio_is_muted())
         r_text_shadow(SCREEN_W - 24, SCREEN_H - 30, "MUTED (M)",
                       color_rgba(120, 120, 120, 180), color_rgba(0, 0, 0, 0), 13, 2);
+
+    /* 音量條（右下） */
+    int vol = audio_get_volume();
+    float vx = (float)SCREEN_W - 144, vy = (float)SCREEN_H - 50;
+    r_round_rect(vx, vy, 120.f, 8.f, 4.f, color_rgba(0, 0, 0, 60));
+    r_round_rect(vx, vy, 120.f * vol / 10.f, 8.f, 4.f,
+                 vol > 0 ? color_rgb(90, 200, 120) : color_rgb(255, 80, 80));
+    char volBuf[32];
+    sprintf(volBuf, "VOL %d/10", vol);
+    r_text_shadow((float)SCREEN_W - 24, vy - 18, volBuf,
+                  color_rgb(120, 120, 120), color_rgba(0, 0, 0, 0), 13, 2);
 }
 
 static void draw_fever_lines(Game* g)
@@ -434,7 +518,7 @@ void game_draw(Game* g)
                       color_rgba(90, 80, 70, (uint8_t)(255 * a)),
                       color_rgba(255, 255, 255, 100), 22, 1);
         r_text_shadow(SCREEN_W * 0.5f, 300,
-                      "SPACE/UP: JUMP   DOWN: CROUCH/DIVE   P: PAUSE   M: MUTE",
+                      "SPACE/UP: JUMP   DOWN: CROUCH/DIVE   P: PAUSE   M: MUTE   [ ]: VOLUME",
                       color_rgba(110, 100, 90, 200),
                       color_rgba(255, 255, 255, 80), 15, 1);
         if (g->highScore > 0) {
