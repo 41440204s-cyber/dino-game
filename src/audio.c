@@ -193,6 +193,7 @@ static void build_sfx(SfxEvent ev, Snd* out)
         synth_tone(&sy, 0.25f, 330.f, 320.f, 0.45f, 0, 6.f, 0.f);
         synth_tone(&sy, 0.5f, 220.f, 110.f, 0.5f, 0, 4.f, 0.f);
         break;
+<<<<<<< HEAD
     case SFX_LAND:
         /* 落地：短促低音悶響＋塵土噪音 */
         synth_tone(&sy, 0.09f, 180.f, 90.f, 0.45f, 0, 22.f, 0.f);
@@ -207,6 +208,25 @@ static void build_sfx(SfxEvent ev, Snd* out)
         /* 恢復：上行兩音 */
         synth_tone(&sy, 0.10f, 440.f, 440.f, 0.35f, 0, 10.f, 0.f);
         synth_tone(&sy, 0.14f, 660.f, 660.f, 0.35f, 0, 8.f, 0.f);
+=======
+    case SFX_FIRE_PICKUP: {
+        /* 上升音階 C-E-G，帶火苗感 */
+        static const float notes[] = { 523.f, 659.f, 784.f };
+        for (int i = 0; i < 3; i++)
+            synth_tone(&sy, 0.10f, notes[i], notes[i] * 1.02f, 0.4f, 0, 10.f, 0.f);
+        synth_noise(&sy, 0.12f, 0.12f, 18.f, 0.3f);
+        break;
+    }
+    case SFX_FIRE_SHOT:
+        /* whoosh（低通Noise）＋低頻砰 */
+        synth_noise(&sy, 0.18f, 0.45f, 14.f, 0.25f);
+        synth_tone(&sy, 0.16f, 220.f, 90.f, 0.5f, 2, 12.f, 0.f);
+        break;
+    case SFX_FIRE_EXPLODE:
+        /* 爆炸：Noise 低通＋下墜音 */
+        synth_noise(&sy, 0.35f, 0.8f, 8.f, 0.2f);
+        synth_tone(&sy, 0.3f, 300.f, 60.f, 0.55f, 2, 7.f, 0.f);
+>>>>>>> origin/feat/fire-dino-powerup
         break;
     default:
         synth_tone(&sy, 0.1f, 440.f, 440.f, 0.3f, 0, 12.f, 0.f);

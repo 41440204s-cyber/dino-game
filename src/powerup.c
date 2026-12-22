@@ -18,7 +18,6 @@ static Powerup* find_free(PowerupField* f)
 
 void powerups_maybe_spawn(PowerupField* f, float dt, float speed, float meters)
 {
-    (void)meters;
     f->timer -= dt;
     if (f->timer > 0) return;
     f->timer = randf(7.f, 14.f);
@@ -26,10 +25,15 @@ void powerups_maybe_spawn(PowerupField* f, float dt, float speed, float meters)
     Powerup* p = find_free(f);
     if (!p) return;
 
-    float roll = randf(0.f, 1.f);
-    if (roll < 0.42f)      p->type = PU_SPRING_SHOES;
-    else if (roll < 0.72f) p->type = PU_SHIELD;
-    else                   p->type = PU_PAD;
+    /* 800m 后约 30% 机率生成喷火龙道具 */
+    if (meters >= FIRE_DINO_DIST && randf(0.f, 1.f) < 0.30f) {
+        p->type = PU_FIRE_DINO;
+    } else {
+        float roll = randf(0.f, 1.f);
+        if (roll < 0.42f)      p->type = PU_SPRING_SHOES;
+        else if (roll < 0.72f) p->type = PU_SHIELD;
+        else                   p->type = PU_PAD;
+    }
 
     p->active = true;
     p->used = false;

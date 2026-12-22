@@ -21,7 +21,15 @@
 #define SHIELD_TIME      5.0f    /* 護盾持續秒數（期間抵銷所有碰撞） */
 #define COSTUME_TIME    12.0f    /* 服飾持續秒數 */
 #define SCORE_MUL_COSTUME 1.5f
+<<<<<<< HEAD
 #define IMPACT_TIME     0.18f    /* 護盾撞擊幀閃光秒數 */
+=======
+#define FIRE_DINO_TIME  30.0f    /* 噴火龍持續秒數 */
+#define FIRE_DINO_SHOTS 3        /* 噴火龍火球發數上限 */
+#define FIRE_DINO_DIST  800.f    /* 噴火龍道具解鎖距離 (m) */
+#define FIREBALL_SPEED  900.f    /* 火球額外速度 px/s（疊加世界速度向右） */
+#define SCORE_FIRE_KILL 50.f     /* 火球炸毀障礙得分 */
+>>>>>>> origin/feat/fire-dino-powerup
 
 typedef enum {
     STATE_TITLE,
@@ -35,12 +43,17 @@ typedef enum {
     SFX_JUMP, SFX_SUPER_JUMP, SFX_DIVE, SFX_SPRING_PAD,
     SFX_EGG_CRACK, SFX_COSTUME, SFX_ENERGY, SFX_SHIELD,
     SFX_HIT, SFX_FEVER_START, SFX_MILESTONE, SFX_GAMEOVER,
+<<<<<<< HEAD
     SFX_LAND, SFX_PAUSE, SFX_RESUME
+=======
+    SFX_FIRE_PICKUP, SFX_FIRE_SHOT, SFX_FIRE_EXPLODE
+>>>>>>> origin/feat/fire-dino-powerup
 } SfxEvent;
 
 typedef enum {
     FXP_DUST, FXP_CRACK, FXP_CONFETTI, FXP_SPARK,
-    FXP_LAND, FXP_FEVER, FXP_SMASH
+    FXP_LAND, FXP_FEVER, FXP_SMASH,
+    FXP_FIRE_BALL, FXP_FIRE_EXPLODE
 } FxEvent;
 
 /* ===== 遊戲狀態 ===== */

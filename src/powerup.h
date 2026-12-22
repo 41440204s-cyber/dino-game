@@ -11,6 +11,7 @@ typedef enum {
     PU_SPRING_SHOES = 0,   /* 二段跳＋超级跳 8 秒 */
     PU_SHIELD,             /* 抵銷一次碰撞，光環延遲 5 秒消失 */
     PU_PAD,                /* 地形弹簧垫：踩到弹飞 */
+    PU_FIRE_DINO,          /* 喷火龙：X 键火球（800m 后解锁） */
     PU_TYPE_COUNT
 } PuType;
 

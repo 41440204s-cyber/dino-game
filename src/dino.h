@@ -33,6 +33,9 @@ typedef struct {
     bool  shieldActive; /* 護盾生效中（可抵銷碰撞） */
     float shieldTimer;  /* 護盾抵銷後的延遲消失倒數（>0 時光環殘留但不抵銷） */
 
+    float fireTimer;   /* 噴火龍剩餘秒數 */
+    int   fireShots;   /* 剩餘火球發數 */
+
     Costume costume;
     float costumeTimer;
 
@@ -47,6 +50,7 @@ void dino_set_dive(Dino* d, bool diving);
 void dino_set_crouch(Dino* d, bool crouching);   /* 蹲下（僅地面有效） */
 void dino_grant_spring_shoes(Dino* d);
 void dino_grant_shield(Dino* d);
+void dino_grant_fire(Dino* d);                   /* 噴火龍：發數回滿、計時重置 */
 void dino_grow(Dino* d);                       /* 能量：体型 +0.5（上限 2.0） */
 void dino_wear_random_costume(Dino* d);        /* 随机服飾（旧换新，计时重置） */
 
