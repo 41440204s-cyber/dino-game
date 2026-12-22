@@ -314,8 +314,13 @@ void draw_dino(const Dino* d, float t, Color tint)
     default: break;
     }
 
+<<<<<<< HEAD
     /* --- 护盾光环（流动彩虹：环描边按相位生成循环 RGB） --- */
     if (d->shield) {
+=======
+    /* --- 护盾光环 --- */
+    if (d->shieldActive || d->shieldTimer > 0) {
+>>>>>>> feat/shield-timer
         float rr = (34.f + 6.f * cf) * s + sinf(t * 6.f) * 2.5f;
         r_circle(x + 2 * s, bodyCY, rr, color_rgba(255, 255, 255, 40));
         /* 环描边 */

@@ -30,7 +30,8 @@ typedef struct {
     float runPhase;    /* 奔跑動畫相位 */
 
     float springTimer; /* 彈簧鞋剩餘秒數 */
-    bool  shield;      /* 護盾 */
+    bool  shieldActive; /* 護盾生效中（可抵銷碰撞） */
+    float shieldTimer;  /* 護盾抵銷後的延遲消失倒數（>0 時光環殘留但不抵銷） */
 
     Costume costume;
     float costumeTimer;
